@@ -90,7 +90,7 @@ const logout = async () => {
         <p class="sub">Busca, revisa y planifica desplazamientos.</p>
         <button v-if="auth.user" class="btn sm auth-side" @click="logout">Cerrar sesión</button>
         <button v-else class="btn sm auth-side" @click="login">Iniciar sesión</button>
-        <button v-if="canInstall" class="btn sm install-side" @click="installApp"><Icon name="down" :size="15" />Instalar app</button>
+        <button v-if="canInstall" class="btn sm install-side" @click="installApp"><Icon name="down" :size="15" />Descargar app</button>
       </div>
     </aside>
     <div class="main">

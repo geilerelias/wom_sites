@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
 import { state, setDark, norm } from './store'
+import { auth, signOut } from './auth'
 const router = useRouter()
 const open = ref(false)
 const q = ref('')
@@ -62,6 +63,14 @@ const links = [
   { to: '/editar', icon: 'edit', t: 'Editar información' },
   { to: '/datos', icon: 'db', t: 'Datos y Excel' },
 ]
+const visibleLinks = computed(() => links.filter((link) =>
+  !['/datos', '/editar'].includes(link.to) || auth.authorized
+))
+const login = () => router.push('/login')
+const logout = async () => {
+  await signOut()
+  router.push('/')
+}
 </script>
 <template>
   <div class="shell">
@@ -72,11 +81,15 @@ const links = [
       </div>
       <nav class="nav">
         <div class="nav-t">INICIO</div>
-        <RouterLink v-for="l in links.slice(0, 1)" :key="l.to" :to="l.to" :class="{ on: $route.path === l.to }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
+        <RouterLink v-for="l in visibleLinks.slice(0, 1)" :key="l.to" :to="l.to" :class="{ on: $route.path === l.to }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
         <div class="nav-t">GESTIÓN</div>
-        <RouterLink v-for="l in links.slice(1)" :key="l.to" :to="l.to" :class="{ on: $route.path.startsWith(l.to) }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
+        <RouterLink v-for="l in visibleLinks.slice(1)" :key="l.to" :to="l.to" :class="{ on: $route.path.startsWith(l.to) }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
       </nav>
-      <div class="side-foot"><b>Consulta de sitios</b><p class="sub">Busca, revisa y planifica desplazamientos.</p></div>
+      <div class="side-foot">
+        <b>Consulta de sitios</b>
+        <p class="sub">Busca, revisa y planifica desplazamientos.</p>
+        <button v-if="canInstall" class="btn sm install-side" @click="installApp"><Icon name="down" :size="15" />Instalar app</button>
+      </div>
     </aside>
     <div class="main">
       <header class="top">
@@ -95,7 +108,8 @@ const links = [
           </div>
           <div v-if="searchOpen && q && !searchResults.length" class="search-results search-empty">Sin sitios encontrados</div>
         </div>
-        <button v-if="canInstall" class="btn sm" @click="installApp"><Icon name="down" :size="15" />Instalar</button>
+        <button v-if="auth.user" class="btn sm" @click="logout">Cerrar sesión</button>
+        <button v-else class="btn sm" @click="login">Iniciar sesión</button>
         <button class="icon-btn" :title="state.dark ? 'Modo claro' : 'Modo oscuro'" @click="setDark(!state.dark)"><Icon :name="state.dark ? 'sun' : 'moon'" /></button>
         <img class="avatar" src="/wom-circle.png" alt="WOM" />
       </header>
@@ -104,4 +118,7 @@ const links = [
     </div>
     <div v-if="state.saveError" class="toast">No se pudo guardar en el navegador. Exporta el Excel para no perder cambios.</div>
   </div>
+  <button v-if="canInstall" class="install-fab" aria-label="Instalar aplicación" title="Instalar aplicación" @click="installApp">
+    <Icon name="down" :size="22" />
+  </button>
 </template>

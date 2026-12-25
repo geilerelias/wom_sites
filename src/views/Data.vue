@@ -30,8 +30,12 @@ async function importXlsx(e) {
     const cur = map.get(row.codigo)
     if (cur) { Object.assign(cur, row); upd++ } else { const n = Object.fromEntries(COLUMNS.map((c) => [c.key, NUM.has(c.key) ? null : ''])); Object.assign(n, { insp_estado: 'Pendiente' }, row); state.sites.push(n); add++ }
   }
-  replaceSites(state.sites)
-  msg.value = `Importado: ${upd} sitios actualizados y ${add} nuevos.`
+  try {
+    await replaceSites(state.sites)
+    msg.value = `Importado: ${upd} sitios actualizados y ${add} nuevos.`
+  } catch (error) {
+    msg.value = error.message || 'No se pudo guardar la información en Supabase.'
+  }
   e.target.value = ''
 }
 async function restore() {
@@ -48,7 +52,7 @@ async function restore() {
       <label class="btn mt"><Icon name="up" :size="16" />Elegir archivo<input type="file" accept=".xlsx,.xls" hidden @change="importXlsx" /></label></div>
   </div>
   <div class="card mt"><h3>Datos guardados</h3>
-    <p class="sub">La información vive en este navegador (no hay servidor). Exporta el Excel con frecuencia para respaldarla y compartirla.</p>
+    <p class="sub">Los cambios autorizados se guardan en Supabase. Exporta el Excel con frecuencia como respaldo.</p>
     <button class="btn mt" @click="restore"><Icon name="alert" :size="16" />Restaurar datos originales</button>
     <p v-if="msg" class="alert-box" style="background:var(--okl);color:var(--okt)">{{ msg }}</p></div>
 </template>

@@ -2,12 +2,13 @@
 import { computed, ref } from 'vue'
 import Icon from '../components/Icon.vue'
 import { COLUMNS } from '../columns'
-import { state, NUM, norm, reset, update } from '../store'
+import { state, NUM, norm, reset, update, saveRemoteSite } from '../store'
 
 const q = ref('')
 const selected = ref(null)
 const draft = ref(null)
 const msg = ref('')
+const saving = ref(false)
 const groups = ['Identificación', 'Ubicación', 'Asignación', 'Infraestructura', 'Energía', 'Estados', 'Inspección']
 const results = computed(() => {
   const needle = norm(q.value)
@@ -30,12 +31,19 @@ function onField(key, value) {
   else draft.value[key] = value
 }
 
-function save() {
+async function save() {
   if (!selected.value || !draft.value) return
-  const saved = update(selected.value, draft.value)
-  msg.value = saved
-    ? `Información de ${selected.value.codigo} guardada.`
-    : 'No se pudo guardar en el navegador. Descarga la fuente JSON para conservar los cambios.'
+  saving.value = true
+  try {
+    const saved = update(selected.value, draft.value)
+    if (!saved) throw new Error('No se pudo guardar localmente.')
+    await saveRemoteSite(selected.value)
+    msg.value = `Información de ${selected.value.codigo} guardada.`
+  } catch (error) {
+    msg.value = error.message || 'No se pudo guardar la información.'
+  } finally {
+    saving.value = false
+  }
 }
 
 async function restore() {
@@ -87,7 +95,7 @@ function downloadSource() {
     <div v-if="draft" class="card">
       <div class="row sp wrap">
         <div><h3>{{ draft.sitio }}</h3><p class="sub">{{ draft.codigo }}</p></div>
-        <button class="btn primary" @click="save"><Icon name="check" :size="15" />Guardar cambios</button>
+        <button class="btn primary" :disabled="saving" @click="save"><Icon name="check" :size="15" />{{ saving ? 'Guardando…' : 'Guardar cambios' }}</button>
       </div>
       <div v-for="g in groups" :key="g" class="edit-group">
         <h3>{{ g }}</h3>

@@ -1,4 +1,6 @@
 import { reactive, computed } from 'vue'
+import { supabase } from './supabase'
+import { auth } from './auth'
 
 const LEGACY_LS = 'wom.sites.v1'
 const EDIT_LS = 'wom.sites.edited.v1'
@@ -7,6 +9,7 @@ const set = (k, v) => { try { localStorage.setItem(k, v); return true } catch { 
 
 export const state = reactive({
   sites: [], loaded: false, saveError: false,
+  remoteError: '',
   dark: get('wom.dark') === '1',
   inspector: get('wom.inspector') || '',
 })
@@ -35,12 +38,53 @@ export async function load() {
   if (edited) { try { state.sites = JSON.parse(edited) } catch { /* ignore */ } }
   state.loaded = true
 }
+export async function loadRemoteEdits() {
+  if (!auth.authorized) return
+  state.remoteError = ''
+  const { data, error } = await supabase.from('sites').select('codigo,data')
+  if (error) {
+    state.remoteError = 'No se pudieron cargar los datos guardados en Supabase.'
+    return
+  }
+  const remote = new Map((data || []).map((row) => [row.codigo, row.data]))
+  state.sites = state.sites.map((site) => remote.has(site.codigo) ? { ...site, ...remote.get(site.codigo) } : site)
+  persist()
+}
 export async function reset() {
+  if (auth.authorized) {
+    const { error } = await supabase.from('sites').delete().neq('codigo', '')
+    if (error) throw new Error('No se pudieron borrar los datos remotos.')
+  }
   try { localStorage.removeItem(EDIT_LS) } catch { /* ignore */ }
   state.sites = await (await fetch('/sites.json')).json()
   state.saveError = false
 }
-export function replaceSites(list) { state.sites = list; return persist() }
+export async function saveRemoteSite(site) {
+  if (!auth.authorized) throw new Error('No tienes autorización para guardar datos.')
+  const { error } = await supabase.from('sites').upsert({
+    codigo: site.codigo,
+    data: site,
+    updated_by: auth.user.id,
+  }, { onConflict: 'codigo' })
+  if (error) throw new Error('No se pudo guardar el sitio en Supabase.')
+}
+export async function saveRemoteSites(list) {
+  if (!auth.authorized) throw new Error('No tienes autorización para guardar datos.')
+  const rows = list.map((site) => ({
+    codigo: site.codigo,
+    data: site,
+    updated_by: auth.user.id,
+  }))
+  for (let i = 0; i < rows.length; i += 100) {
+    const { error } = await supabase.from('sites').upsert(rows.slice(i, i + 100), { onConflict: 'codigo' })
+    if (error) throw new Error('No se pudo guardar la información en Supabase.')
+  }
+}
+export async function replaceSites(list) {
+  state.sites = list
+  persist()
+  await saveRemoteSites(list)
+}
 export function update(site, patch) { Object.assign(site, patch); return persist() }
 export function today() { return new Date().toLocaleDateString('en-CA') }
 export function setStatus(site, estado) {

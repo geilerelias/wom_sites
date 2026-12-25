@@ -88,6 +88,8 @@ const logout = async () => {
       <div class="side-foot">
         <b>Consulta de sitios</b>
         <p class="sub">Busca, revisa y planifica desplazamientos.</p>
+        <button v-if="auth.user" class="btn sm auth-side" @click="logout">Cerrar sesión</button>
+        <button v-else class="btn sm auth-side" @click="login">Iniciar sesión</button>
         <button v-if="canInstall" class="btn sm install-side" @click="installApp"><Icon name="down" :size="15" />Instalar app</button>
       </div>
     </aside>
@@ -108,8 +110,6 @@ const logout = async () => {
           </div>
           <div v-if="searchOpen && q && !searchResults.length" class="search-results search-empty">Sin sitios encontrados</div>
         </div>
-        <button v-if="auth.user" class="btn sm" @click="logout">Cerrar sesión</button>
-        <button v-else class="btn sm" @click="login">Iniciar sesión</button>
         <button class="icon-btn" :title="state.dark ? 'Modo claro' : 'Modo oscuro'" @click="setDark(!state.dark)"><Icon :name="state.dark ? 'sun' : 'moon'" /></button>
         <img class="avatar" src="/wom-circle.png" alt="WOM" />
       </header>

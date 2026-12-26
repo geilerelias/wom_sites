@@ -7,8 +7,8 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "cloudflare:dev": "npm run build && wrangler pages dev dist",
-    "cloudflare:deploy": "npm run build && wrangler pages deploy dist"
+    "cloudflare:dev": "npm run build && wrangler dev",
+    "cloudflare:deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

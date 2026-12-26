@@ -116,10 +116,10 @@ El archivo `wrangler.toml` configura el directorio `dist` para Cloudflare Pages.
 En Cloudflare Pages crea un proyecto conectado al repositorio GitHub y usa:
 
 ```text
-Comando de compilación: npm run build
-Directorio de salida: dist
+Build command: npm run build
+Deploy command: npx wrangler deploy
+Root directory: /
 Versión de Node: 20
-Deploy command: dejar vacío
 ```
 
 Agrega las variables de entorno de Supabase en **Settings → Environment variables**:
@@ -129,9 +129,9 @@ VITE_SUPABASE_URL
 VITE_SUPABASE_PUBLISHABLE_KEY
 ```
 
-La aplicación funciona con Cloudflare Pages porque `public/_redirects` mantiene las rutas SPA y `public/_headers` controla el caché del Service Worker, manifest y datos.
+La aplicación se despliega como Worker estático mediante `[assets]` en `wrangler.toml`. La regla `not_found_handling = "single-page-application"` mantiene las rutas SPA.
 
-No uses `npx wrangler pages deploy dist` como Deploy command en el dashboard. Cloudflare Pages ya despliega el directorio `dist` automáticamente después del build. El comando adicional intenta usar el token de build para llamar a la API y falla si ese token no tiene permiso `Cloudflare Pages: Edit`.
+No uses `npx wrangler pages deploy dist` como Deploy command. Ese comando llama a la API de Pages y requiere permisos distintos al token de Workers Builds.
 
 Para probar o publicar desde la terminal:
 

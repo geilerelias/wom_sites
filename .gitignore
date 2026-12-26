@@ -6,3 +6,4 @@ incidentes_flm_organizado.json
 .env
 .env.*
 !.env.example
+.wrangler/

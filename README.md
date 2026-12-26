@@ -109,6 +109,46 @@ VITE_SUPABASE_PUBLISHABLE_KEY
 
 Después conecta el repositorio GitHub y habilita despliegues automáticos.
 
+## Despliegue en Cloudflare Pages
+
+El archivo `wrangler.toml` configura el directorio `dist` para Cloudflare Pages.
+
+En Cloudflare Pages crea un proyecto conectado al repositorio GitHub y usa:
+
+```text
+Comando de compilación: npm run build
+Directorio de salida: dist
+Versión de Node: 20
+```
+
+Agrega las variables de entorno de Supabase en **Settings → Environment variables**:
+
+```text
+VITE_SUPABASE_URL
+VITE_SUPABASE_PUBLISHABLE_KEY
+```
+
+La aplicación funciona con Cloudflare Pages porque `public/_redirects` mantiene las rutas SPA y `public/_headers` controla el caché del Service Worker, manifest y datos.
+
+Para probar o publicar desde la terminal:
+
+```bash
+npm run cloudflare:dev
+npm run cloudflare:deploy
+```
+
+El despliegue directo requiere haber iniciado sesión en Wrangler:
+
+```bash
+npx wrangler login
+```
+
+Después del despliegue, agrega el dominio generado por Cloudflare a las URLs permitidas de Supabase y Google OAuth:
+
+```text
+https://TU_PROYECTO.pages.dev/login
+```
+
 ## Instalar como aplicación
 
 ### Android / Chrome

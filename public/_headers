@@ -1,0 +1,9 @@
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+
+/sites.json
+  Cache-Control: public, max-age=0, must-revalidate

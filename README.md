@@ -119,6 +119,7 @@ En Cloudflare Pages crea un proyecto conectado al repositorio GitHub y usa:
 Comando de compilación: npm run build
 Directorio de salida: dist
 Versión de Node: 20
+Deploy command: dejar vacío
 ```
 
 Agrega las variables de entorno de Supabase en **Settings → Environment variables**:
@@ -129,6 +130,8 @@ VITE_SUPABASE_PUBLISHABLE_KEY
 ```
 
 La aplicación funciona con Cloudflare Pages porque `public/_redirects` mantiene las rutas SPA y `public/_headers` controla el caché del Service Worker, manifest y datos.
+
+No uses `npx wrangler pages deploy dist` como Deploy command en el dashboard. Cloudflare Pages ya despliega el directorio `dist` automáticamente después del build. El comando adicional intenta usar el token de build para llamar a la API y falla si ese token no tiene permiso `Cloudflare Pages: Edit`.
 
 Para probar o publicar desde la terminal:
 

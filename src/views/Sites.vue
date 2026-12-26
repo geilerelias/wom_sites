@@ -47,9 +47,13 @@ const clear = () => { keys.forEach((k) => (f[k] = '')); router.replace({ query: 
         <thead><tr><th>Código</th><th>Sitio</th><th>Municipio</th><th>Técnico</th><th>Estado FM</th><th>Inspección</th><th>Alertas</th></tr></thead>
         <tbody>
           <tr v-for="s in view" :key="s.codigo" class="hov" @click="router.push('/sitios/' + s.codigo)">
-            <td>{{ s.codigo }}</td><td><b>{{ s.sitio }}</b><div class="sub">{{ s.departamento }}</div></td><td>{{ s.municipio }}</td><td>{{ s.tecnico }}</td><td>{{ s.estado_fm }}</td>
-            <td><span class="chip" :class="INSP_CLASS[s.insp_estado]">{{ s.insp_estado }}</span></td>
-            <td><span v-if="alerts(s).length" class="chip warn" :title="alerts(s).join(', ')">{{ alerts(s).length }}</span></td>
+            <td data-label="Código">{{ s.codigo }}</td>
+            <td data-label="Sitio"><b>{{ s.sitio }}</b><div class="sub">{{ s.departamento }}</div></td>
+            <td data-label="Municipio">{{ s.municipio }}</td>
+            <td data-label="Técnico">{{ s.tecnico }}</td>
+            <td data-label="Estado FM">{{ s.estado_fm }}</td>
+            <td data-label="Inspección"><span class="chip" :class="INSP_CLASS[s.insp_estado]">{{ s.insp_estado }}</span></td>
+            <td data-label="Alertas"><span v-if="alerts(s).length" class="chip warn" :title="alerts(s).join(', ')">{{ alerts(s).length }}</span></td>
           </tr>
           <tr v-if="!view.length"><td colspan="7" class="mut" style="text-align:center;padding:30px">Sin resultados</td></tr>
         </tbody>

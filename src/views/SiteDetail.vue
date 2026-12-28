@@ -74,7 +74,10 @@ onBeforeUnmount(() => clearTimeout(copyTimer))
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:12px;height:560px">
       <div class="row sp wrap"><h3>Ubicación</h3>
-        <a v-if="site.lat != null" class="btn sm" target="_blank" rel="noopener" :href="`https://www.openstreetmap.org/?mlat=${site.lat}&mlon=${site.lng}#map=17/${site.lat}/${site.lng}`"><Icon name="ext" :size="14" />Abrir en OpenStreetMap</a>
+        <div class="row wrap">
+          <button class="btn primary sm" @click="router.push({ path: '/desplazamiento', query: { hasta: site.codigo } })"><Icon name="route" :size="14" />Generar desplazamiento hasta sitio</button>
+          <a v-if="site.lat != null" class="btn sm" target="_blank" rel="noopener" :href="`https://www.openstreetmap.org/?mlat=${site.lat}&mlon=${site.lng}#map=17/${site.lat}/${site.lng}`"><Icon name="ext" :size="14" />Abrir en OpenStreetMap</a>
+        </div>
       </div>
       <p class="sub" style="margin:0">Mapa de consulta. La ubicación se modifica únicamente desde Editar información.</p>
       <div class="grow" style="min-height:0"><SiteMap :sites="[site]" single /></div>

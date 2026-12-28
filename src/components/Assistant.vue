@@ -1,0 +1,235 @@
+<script setup>
+import { computed, ref } from 'vue'
+import Icon from './Icon.vue'
+import { norm } from '../store'
+
+const props = defineProps({
+  sites: { type: Array, default: () => [] },
+})
+
+const open = ref(false)
+const question = ref('')
+const messages = ref([
+  { role: 'assistant', text: 'Pregúntame por el código, NIC, dirección, municipio, técnico o estado de un sitio.' },
+])
+
+const canSend = computed(() => question.value.trim().length > 0)
+
+const STOP_WORDS = new Set([
+  'a', 'al', 'cual', 'cual es', 'con', 'cual', 'cuál', 'de', 'del', 'dame',
+  'el', 'en', 'es', 'este', 'esta', 'informacion', 'la', 'las', 'los', 'me',
+  'muestra', 'muéstrame', 'para', 'por', 'que', 'qué', 'sitio', 'sitios',
+  'tal', 'un', 'una', 'y',
+])
+
+const FIELD_WORDS = [
+  'codigo', 'código', 'code', 'nic', 'nombre', 'sitio', 'municipio',
+  'ciudad', 'departamento', 'dpto', 'direccion', 'dirección', 'ubicacion',
+  'ubicación', 'tecnico', 'técnico', 'responsable', 'asignado', 'estado',
+  'inspeccion', 'inspección', 'coordenadas', 'latitud', 'longitud',
+  'torrero', 'tecnologia', 'tecnología', 'energia', 'energía',
+  'electrificadora', 'tipo', 'prioridad', 'zona', 'region', 'región',
+]
+
+function siteTerms(query) {
+  return norm(query)
+    .split(/\s+/)
+    .filter((term) => term.length > 2 && !STOP_WORDS.has(term) && !FIELD_WORDS.includes(term))
+}
+
+function findSite(query) {
+  const needle = norm(query)
+  const code = query.match(/[A-Za-z0-9]+_[A-Za-z0-9]+/i)?.[0]
+  if (code) {
+    const exact = props.sites.find((site) => norm(site.codigo) === norm(code))
+    if (exact) return exact
+  }
+
+  const nic = query.match(/\b\d{5,10}\b/)?.[0]
+  if (nic) {
+    const exact = props.sites.find((site) => String(site.nic || '') === nic)
+    if (exact) return exact
+  }
+
+  const terms = siteTerms(query)
+  if (!terms.length) return null
+
+  const candidates = props.sites.map((site) => {
+    const text = norm([
+      site.codigo, site.sitio, site.municipio, site.departamento,
+      site.direccion, site.nic, site.cod_torrero, site.tecnico,
+    ].join(' '))
+    let score = 0
+    for (const term of terms) {
+      if (text.includes(term)) score += 1
+    }
+    const siteName = norm(site.sitio || '')
+    if (siteName && needle.includes(siteName)) score += 10
+    return { site, score }
+  })
+  candidates.sort((a, b) => b.score - a.score)
+  return candidates[0]?.score > 0 ? candidates[0].site : null
+}
+
+function detectField(query) {
+  const text = norm(query)
+  if (text.includes('nic')) return 'nic'
+  if (text.includes('codigo') || text.includes('code')) return 'codigo'
+  if (text.includes('direccion')) return 'direccion'
+  if (text.includes('municipio') || text.includes('ciudad')) return 'municipio'
+  if (text.includes('departamento') || text.includes('dpto')) return 'departamento'
+  if (text.includes('tecnico') || text.includes('responsable') || text.includes('asignado')) return 'tecnico'
+  if (text.includes('estado') || text.includes('inspeccion')) return 'insp_estado'
+  if (text.includes('coordenada') || text.includes('latitud') || text.includes('longitud')) return 'coordenadas'
+  if (text.includes('torrero')) return 'cod_torrero'
+  if (text.includes('tecnologia')) return 'tecnologia'
+  if (text.includes('energia') || text.includes('electrificadora')) return 'electrificadora'
+  if (text.includes('tipo')) return 'tipo_sitio'
+  if (text.includes('prioridad')) return 'prioridad'
+  if (text.includes('zona')) return 'zona'
+  if (text.includes('region')) return 'region_huawei'
+  if (text.includes('nombre') || text.includes('sitio')) return 'sitio'
+  return 'resumen'
+}
+
+function valueFor(site, field) {
+  if (field === 'coordenadas') {
+    return site.lat != null && site.lng != null
+      ? `${site.lat}, ${site.lng}`
+      : 'No registrada'
+  }
+  const value = site[field]
+  return value == null || value === '' ? 'No registrado' : String(value)
+}
+
+function answerForSite(site, query) {
+  const field = detectField(query)
+  const labels = {
+    codigo: 'Código WOM',
+    nic: 'NIC',
+    sitio: 'Nombre del sitio',
+    municipio: 'Municipio',
+    departamento: 'Departamento',
+    direccion: 'Dirección',
+    tecnico: 'Técnico',
+    insp_estado: 'Estado de inspección',
+    coordenadas: 'Coordenadas',
+    cod_torrero: 'Código torrero',
+    tecnologia: 'Tecnología',
+    electrificadora: 'Electrificadora',
+    tipo_sitio: 'Tipo de sitio',
+    prioridad: 'Prioridad',
+    zona: 'Zona',
+    region_huawei: 'Región Huawei',
+  }
+  if (field !== 'resumen') {
+    return `${labels[field]} de ${site.sitio}: ${valueFor(site, field)}.`
+  }
+  return [
+    `${site.sitio} (${site.codigo})`,
+    `Municipio: ${valueFor(site, 'municipio')}`,
+    `Departamento: ${valueFor(site, 'departamento')}`,
+    `Dirección: ${valueFor(site, 'direccion')}`,
+    `NIC: ${valueFor(site, 'nic')}`,
+    `Técnico: ${valueFor(site, 'tecnico')}`,
+    `Estado: ${valueFor(site, 'insp_estado')}`,
+  ].join('\n')
+}
+
+function findFilter(query) {
+  const needle = norm(query)
+  const options = []
+  for (const site of props.sites) {
+    for (const [field, value] of [
+      ['municipio', site.municipio],
+      ['departamento', site.departamento],
+      ['tecnico', site.tecnico],
+      ['insp_estado', site.insp_estado],
+    ]) {
+      const normalized = norm(value)
+      if (normalized && normalized.length > 2 && needle.includes(normalized)) {
+        options.push({ field, value, length: normalized.length })
+      }
+    }
+  }
+  options.sort((a, b) => b.length - a.length)
+  return options[0] || null
+}
+
+function answerForList(query) {
+  const text = norm(query)
+  const count = text.includes('cuantos') || text.includes('cantidad') || text.includes('numero')
+  const filter = findFilter(query)
+  const matches = filter
+    ? props.sites.filter((site) => norm(site[filter.field]) === norm(filter.value))
+    : props.sites
+
+  if (count) {
+    return filter
+      ? `Hay ${matches.length} sitios con ${filter.field === 'insp_estado' ? 'estado' : filter.field} "${filter.value}".`
+      : `Hay ${matches.length} sitios registrados.`
+  }
+
+  const limit = 20
+  const rows = matches.slice(0, limit).map((site) =>
+    `${site.codigo} · ${site.sitio} · ${site.municipio || 'Sin municipio'}`
+  )
+  const suffix = matches.length > limit ? `\nMostrando ${limit} de ${matches.length}.` : ''
+  return `Se encontraron ${matches.length} sitios.${suffix}\n${rows.join('\n')}`
+}
+
+function answerQuestion(query) {
+  const text = norm(query)
+  const listQuery = text.includes('cuantos') ||
+    text.includes('cantidad') ||
+    text.includes('numero') ||
+    text.includes('lista') ||
+    text.includes('listar') ||
+    text.includes('muestrame') ||
+    text.includes('cuales') ||
+    text.includes('todos') ||
+    text.includes('todas') ||
+    text.includes('que sitios') ||
+    (text.includes('dame') && text.includes('sitios')) ||
+    text.startsWith('sitios')
+
+  if (listQuery) return answerForList(query)
+
+  const site = findSite(query)
+  if (!site) {
+    return 'No pude identificar el sitio. Escribe el nombre exacto, el código WOM o el NIC.'
+  }
+  return answerForSite(site, query)
+}
+
+function send() {
+  const text = question.value.trim()
+  if (!text) return
+  question.value = ''
+  messages.value.push({ role: 'user', text })
+  messages.value.push({ role: 'assistant', text: answerQuestion(text) })
+}
+</script>
+
+<template>
+  <div class="assistant">
+    <section v-if="open" class="assistant-panel" aria-label="Asistente de sitios">
+      <header>
+        <div><b>Asistente de sitios</b><small>Consulta local de información</small></div>
+        <button type="button" aria-label="Cerrar asistente" @click="open = false">×</button>
+      </header>
+      <div class="assistant-messages">
+        <div v-for="(message, index) in messages" :key="index" class="assistant-message" :class="[message.role === 'assistant' ? 'bot' : 'user', { error: message.error }]">
+          {{ message.text }}
+        </div>
+      </div>
+      <form class="assistant-form" @submit.prevent="send">
+        <input v-model="question" maxlength="1000" placeholder="¿Cuál es el NIC de este sitio?" />
+        <button type="submit" :disabled="!canSend" aria-label="Enviar pregunta"><Icon name="send" :size="17" /></button>
+      </form>
+    </section>
+    <button v-else type="button" class="assistant-fab" aria-label="Abrir asistente" title="Preguntar por sitios" @click="open = true">
+      <Icon name="assistant" :size="24" />
+    </button>
+  </div>
+</template>

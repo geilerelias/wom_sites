@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
+import Assistant from './components/Assistant.vue'
 import { state, setDark, norm } from './store'
 import { auth, signOut } from './auth'
 const router = useRouter()
@@ -121,4 +122,5 @@ const logout = async () => {
   <button v-if="canInstall" class="install-fab" aria-label="Instalar aplicación" title="Instalar aplicación" @click="installApp">
     <Icon name="down" :size="22" />
   </button>
+  <Assistant v-if="state.loaded" :sites="state.sites" />
 </template>

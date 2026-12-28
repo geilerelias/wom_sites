@@ -20,6 +20,8 @@ const P = {
   tower: '<path d="M12 2v20M7 22l5-14 5 14M9 14h6M4.9 4.9a10 10 0 0 0 0 7.2M19.1 4.9a10 10 0 0 1 0 7.2"/>',
   route: '<circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M8.5 17.5c2.5-2.5 1.5-5 4-7.5 1-1 2-1.5 3-2.5"/><path d="M6 16V8a3 3 0 0 1 3-3h6"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  assistant: '<path d="M12 3a7 7 0 0 0-7 7v5a3 3 0 0 0 3 3h1v3l4-3h3a7 7 0 0 0 7-7V10a7 7 0 0 0-7-7z"/><circle cx="9" cy="11" r="1"/><circle cx="15" cy="11" r="1"/>',
+  send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
 }
 defineProps({ name: String, size: { type: Number, default: 20 } })
 const paths = P

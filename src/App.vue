@@ -64,7 +64,7 @@ const hideSearchKeyboard = (event) => {
   }, 1200)
 }
 const go = () => {
-  router.push({ path: '/sitios', query: q.value ? { q: q.value } : {} })
+  router.push({ path: '/', query: q.value ? { q: q.value } : {} })
   searchOpen.value = false
 }
 const selectResult = (s) => {
@@ -73,8 +73,8 @@ const selectResult = (s) => {
   router.push('/sitios/' + s.codigo)
 }
 const links = [
-  { to: '/', icon: 'grid', t: 'Dashboard', exact: true },
-  { to: '/sitios', icon: 'list', t: 'Sitios' },
+  { to: '/', icon: 'list', t: 'Sitios', exact: true },
+  { to: '/metricas', icon: 'grid', t: 'Métricas' },
   { to: '/mapa', icon: 'map', t: 'Mapa' },
   { to: '/desplazamiento', icon: 'route', t: 'Desplazamiento' },
   { to: '/editar', icon: 'edit', t: 'Editar información' },
@@ -83,6 +83,12 @@ const links = [
 const visibleLinks = computed(() => links.filter((link) =>
   !['/datos', '/editar'].includes(link.to) || auth.authorized
 ))
+const isActive = (link) => {
+  const path = router.currentRoute.value.path
+  if (link.to === '/') return path === '/' || path.startsWith('/sitios')
+  if (link.exact) return path === link.to
+  return path.startsWith(link.to)
+}
 const login = () => router.push('/login')
 const logout = async () => {
   await signOut()
@@ -98,9 +104,9 @@ const logout = async () => {
       </div>
       <nav class="nav">
         <div class="nav-t">INICIO</div>
-        <RouterLink v-for="l in visibleLinks.slice(0, 1)" :key="l.to" :to="l.to" :class="{ on: $route.path === l.to }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
+        <RouterLink v-for="l in visibleLinks.slice(0, 1)" :key="l.to" :to="l.to" :class="{ on: isActive(l) }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
         <div class="nav-t">GESTIÓN</div>
-        <RouterLink v-for="l in visibleLinks.slice(1)" :key="l.to" :to="l.to" :class="{ on: $route.path.startsWith(l.to) }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
+        <RouterLink v-for="l in visibleLinks.slice(1)" :key="l.to" :to="l.to" :class="{ on: isActive(l) }"><Icon :name="l.icon" />{{ l.t }}</RouterLink>
       </nav>
       <div class="side-foot">
         <b>Consulta de sitios</b>

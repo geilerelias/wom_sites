@@ -8,6 +8,7 @@ const keys = ['q', 'depto', 'zona', 'tecnico', 'insp', 'alerta', 'fm']
 const f = reactive(Object.fromEntries(keys.map((k) => [k, route.query[k] || ''])))
 watch(() => route.query, (q) => keys.forEach((k) => (f[k] = q[k] || '')))
 const page = ref(1), size = 25
+const expandedCodes = ref([])
 let searchBlurTimer
 watch(f, () => (page.value = 1))
 const deptos = computed(() => uniq('departamento')), zonas = computed(() => uniq('zona')), tecnicos = computed(() => uniq('tecnico')), fms = computed(() => uniq('estado_fm'))
@@ -27,6 +28,11 @@ const rows = computed(() => {
 const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / size)))
 const view = computed(() => rows.value.slice((page.value - 1) * size, page.value * size))
 const clear = () => { keys.forEach((k) => (f[k] = '')); router.replace({ query: {} }) }
+const toggleExpanded = (codigo) => {
+  const index = expandedCodes.value.indexOf(codigo)
+  if (index >= 0) expandedCodes.value.splice(index, 1)
+  else expandedCodes.value.push(codigo)
+}
 function hideSearchKeyboard(event) {
   if (!window.matchMedia('(pointer: coarse)').matches) return
   clearTimeout(searchBlurTimer)
@@ -56,15 +62,36 @@ onBeforeUnmount(() => clearTimeout(searchBlurTimer))
       <table>
         <thead><tr><th>Código</th><th>Sitio</th><th>Municipio</th><th>Técnico</th><th>Estado FM</th><th>Inspección</th><th>Alertas</th></tr></thead>
         <tbody>
-          <tr v-for="s in view" :key="s.codigo" class="hov" @click="router.push('/sitios/' + s.codigo)">
-            <td data-label="Código">{{ s.codigo }}</td>
-            <td data-label="Sitio"><b>{{ s.sitio }}</b><div class="sub">{{ s.departamento }}</div></td>
-            <td data-label="Municipio">{{ s.municipio }}</td>
-            <td data-label="Técnico">{{ s.tecnico }}</td>
-            <td data-label="Estado FM">{{ s.estado_fm }}</td>
-            <td data-label="Inspección"><span class="chip" :class="INSP_CLASS[s.insp_estado]">{{ s.insp_estado }}</span></td>
-            <td data-label="Alertas"><span v-if="alerts(s).length" class="chip warn" :title="alerts(s).join(', ')">{{ alerts(s).length }}</span></td>
-          </tr>
+          <template v-for="s in view" :key="s.codigo">
+            <tr class="hov" @click="router.push('/sitios/' + s.codigo)">
+              <td class="mobile-summary-cell mobile-expand-cell">
+                <button type="button" class="mobile-expand-btn" :aria-expanded="expandedCodes.includes(s.codigo)" :aria-label="expandedCodes.includes(s.codigo) ? 'Contraer datos' : 'Expandir datos'" @click.stop="toggleExpanded(s.codigo)">
+                  {{ expandedCodes.includes(s.codigo) ? '−' : '+' }}
+                </button>
+              </td>
+              <td class="mobile-summary-cell mobile-name"><b>{{ s.sitio }}</b></td>
+              <td class="mobile-summary-cell mobile-code">{{ s.codigo }}</td>
+              <td data-label="Código">{{ s.codigo }}</td>
+              <td data-label="Sitio"><b>{{ s.sitio }}</b><div class="sub">{{ s.departamento }}</div></td>
+              <td data-label="Municipio">{{ s.municipio }}</td>
+              <td data-label="Técnico">{{ s.tecnico }}</td>
+              <td data-label="Estado FM">{{ s.estado_fm }}</td>
+              <td data-label="Inspección"><span class="chip" :class="INSP_CLASS[s.insp_estado]">{{ s.insp_estado }}</span></td>
+              <td data-label="Alertas"><span v-if="alerts(s).length" class="chip warn" :title="alerts(s).join(', ')">{{ alerts(s).length }}</span></td>
+            </tr>
+            <tr v-if="expandedCodes.includes(s.codigo)" class="mobile-details">
+              <td colspan="7">
+                <div class="mobile-detail-grid">
+                  <div class="mobile-detail" data-label="Departamento"><b>{{ s.departamento || 'Sin dato' }}</b></div>
+                  <div class="mobile-detail" data-label="Municipio"><b>{{ s.municipio || 'Sin dato' }}</b></div>
+                  <div class="mobile-detail" data-label="Técnico"><b>{{ s.tecnico || 'Sin dato' }}</b></div>
+                  <div class="mobile-detail" data-label="Estado FM"><b>{{ s.estado_fm || 'Sin dato' }}</b></div>
+                  <div class="mobile-detail" data-label="Inspección"><span class="chip" :class="INSP_CLASS[s.insp_estado]">{{ s.insp_estado }}</span></div>
+                  <div class="mobile-detail" data-label="Alertas"><b>{{ alerts(s).length ? alerts(s).join(', ') : 'Sin alertas' }}</b></div>
+                </div>
+              </td>
+            </tr>
+          </template>
           <tr v-if="!view.length"><td colspan="7" class="mut" style="text-align:center;padding:30px">Sin resultados</td></tr>
         </tbody>
       </table>

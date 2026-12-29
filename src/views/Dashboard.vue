@@ -16,7 +16,7 @@ function group(key, top) {
 }
 const tecnicos = computed(() => group('tecnico', 20))
 const deptos = computed(() => group('departamento', 8))
-const go = (query) => router.push({ path: '/sitios', query })
+const go = (query) => router.push({ path: '/', query })
 const done = computed(() => pct(cnt.value['Verificado']))
 </script>
 <template>

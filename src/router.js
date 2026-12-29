@@ -12,8 +12,8 @@ import { auth, initAuth } from './auth'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: Dashboard },
-    { path: '/sitios', component: Sites },
+    { path: '/', alias: '/sitios', component: Sites },
+    { path: '/metricas', component: Dashboard },
     { path: '/sitios/:codigo', component: SiteDetail },
     { path: '/mapa', component: MapPage },
     { path: '/datos', component: Data, meta: { requiresAuth: true } },

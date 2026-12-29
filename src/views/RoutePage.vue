@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { toPng } from 'html-to-image'
 import SiteMap from '../components/SiteMap.vue'
@@ -28,13 +28,17 @@ const distanceKm = ref(0)
 const durationMinutes = ref(0)
 const calculating = ref(false)
 const exporting = ref(false)
+const exportTimestamp = ref('')
 const routeError = ref('')
 const mapPickHint = ref('')
 const mapWrap = ref(null)
 const mapRef = ref(null)
+const mapSnapshot = ref('')
+const mapSnapshotMarkers = ref([])
 const route = useRoute()
 let stopSearchTimer
 let stopSearchController
+let searchBlurTimer
 
 const validSites = computed(() => state.sites.filter((s) => s.lat != null && s.lng != null))
 const origin = computed(() => originCustom.value || validSites.value.find((s) => s.codigo === originCode.value))
@@ -45,10 +49,21 @@ const canCalculate = computed(() => {
   return Math.abs(origin.value.lat - destination.value.lat) > 0.000001 ||
     Math.abs(origin.value.lng - destination.value.lng) > 0.000001
 })
-const modeLabel = computed(() => ({ driving: 'Carro', biking: 'Bici', walking: 'A pie' })[mode.value])
+const modeIcon = computed(() => ({ driving: 'car', biking: 'bike', walking: 'walk' })[mode.value])
 const originResults = computed(() => searchSites(originQuery.value))
 const stopResults = computed(() => searchSites(stopQuery.value))
 const destinationResults = computed(() => searchSites(destinationQuery.value))
+const googleMapsUrl = computed(() => {
+  if (!origin.value || !destination.value) return ''
+  const params = new URLSearchParams({
+    api: '1',
+    origin: `${origin.value.lat},${origin.value.lng}`,
+    destination: `${destination.value.lat},${destination.value.lng}`,
+    travelmode: mode.value === 'biking' ? 'bicycling' : mode.value === 'walking' ? 'walking' : 'driving',
+  })
+  if (stop.value) params.set('waypoints', `${stop.value.lat},${stop.value.lng}`)
+  return `https://www.google.com/maps/dir/?${params}`
+})
 
 watch([originCode, stopCode, destinationCode, mode, originCustom, stopCustom, destinationCustom], () => {
   routePoints.value = []
@@ -169,19 +184,52 @@ function setCustomPoint(kind, point, label, code) {
   }
 }
 
-function useLocation(kind) {
+async function useLocation(kind) {
+  routeError.value = ''
   if (!navigator.geolocation) {
-    routeError.value = 'Este navegador no permite obtener la ubicación.'
+    routeError.value = 'Este navegador no ofrece geolocalización. Prueba con un navegador moderno y una conexión HTTPS.'
     return
   }
-  navigator.geolocation.getCurrentPosition(
-    (p) => setCustomPoint(kind, {
-      lat: +p.coords.latitude.toFixed(6),
-      lng: +p.coords.longitude.toFixed(6),
-    }, 'Mi ubicación', 'MI UBICACIÓN'),
-    () => { routeError.value = 'No se pudo obtener tu ubicación.' },
-    { enableHighAccuracy: true },
-  )
+  if (!window.isSecureContext) {
+    routeError.value = 'El navegador solo permite compartir la ubicación en HTTPS o en localhost.'
+    return
+  }
+  if (navigator.permissions?.query) {
+    try {
+      const permission = await navigator.permissions.query({ name: 'geolocation' })
+      if (permission.state === 'denied') {
+        routeError.value = 'Permiso de ubicación bloqueado. Abre los permisos del sitio junto a la dirección, cambia Ubicación a Permitir y vuelve a intentarlo.'
+        return
+      }
+    } catch (error) {
+      if (error.name !== 'NotSupportedError' && error.name !== 'TypeError') {
+        routeError.value = `No se pudo comprobar el permiso de ubicación: ${error.message}`
+        return
+      }
+    }
+  }
+  try {
+    navigator.geolocation.getCurrentPosition(
+      (position) => setCustomPoint(kind, {
+        lat: +position.coords.latitude.toFixed(6),
+        lng: +position.coords.longitude.toFixed(6),
+      }, 'Mi ubicación', 'MI UBICACIÓN'),
+      (error) => {
+        if (error.code === 1) {
+          routeError.value = 'Permiso de ubicación bloqueado. En los permisos del sitio, cambia Ubicación a Permitir y vuelve a intentarlo.'
+        } else if (error.code === 2) {
+          routeError.value = 'El dispositivo no pudo determinar la ubicación. Revisa los permisos del sitio, activa los servicios de ubicación/GPS y comprueba la señal.'
+        } else if (error.code === 3) {
+          routeError.value = 'Se agotó el tiempo para obtener la ubicación. Permite la ubicación en el navegador, activa el GPS y comprueba la señal antes de volver a intentarlo.'
+        } else {
+          routeError.value = `No se pudo obtener la ubicación${error.message ? `: ${error.message}` : '.'}`
+        }
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    )
+  } catch (error) {
+    routeError.value = `No se pudo solicitar la ubicación: ${error.message}`
+  }
 }
 
 function pickMap(kind) {
@@ -218,6 +266,28 @@ function onQueryInput(kind) {
   }
 }
 
+function hideSearchKeyboard(event) {
+  if (!window.matchMedia('(pointer: coarse)').matches) return
+  clearTimeout(searchBlurTimer)
+  const input = event.target
+  searchBlurTimer = setTimeout(() => {
+    if (document.activeElement === input) input.blur()
+  }, 1200)
+}
+
+function openSearch(kind) {
+  originOpen.value = kind === 'origin'
+  stopOpen.value = kind === 'stop'
+  destinationOpen.value = kind === 'destination'
+}
+
+function closeSearchOnOutside(event) {
+  if (event.target instanceof Element && event.target.closest('.route-search-field')) return
+  originOpen.value = false
+  stopOpen.value = false
+  destinationOpen.value = false
+}
+
 function clearQuery(kind) {
   if (kind === 'origin') {
     originQuery.value = ''
@@ -239,9 +309,12 @@ function clearQuery(kind) {
 
 }
 
+onMounted(() => document.addEventListener('pointerdown', closeSearchOnOutside))
 onBeforeUnmount(() => {
   clearTimeout(stopSearchTimer)
+  clearTimeout(searchBlurTimer)
   stopSearchController?.abort()
+  document.removeEventListener('pointerdown', closeSearchOnOutside)
 })
 
 function formatDuration(minutes) {
@@ -328,9 +401,20 @@ async function exportImage() {
   if (!mapWrap.value || exporting.value) return
   exporting.value = true
   routeError.value = ''
+  mapSnapshot.value = ''
+  mapSnapshotMarkers.value = []
   try {
-    await mapRef.value?.fitRoute()
+    exportTimestamp.value = new Date().toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+    await nextTick()
+    await mapRef.value?.fitRoute(true)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     await mapRef.value?.waitForTiles()
+    const snapshot = mapRef.value?.getCanvasSnapshot()
+    mapSnapshot.value = snapshot?.image || ''
+    mapSnapshotMarkers.value = snapshot?.markers || []
+    await nextTick()
+    const snapshotImage = mapWrap.value.querySelector('.map-snapshot-image')
+    if (snapshotImage?.decode) await snapshotImage.decode()
     const dataUrl = await toPng(mapWrap.value, {
       cacheBust: true,
       pixelRatio: 2,
@@ -344,6 +428,8 @@ async function exportImage() {
     routeError.value = `No se pudo exportar la imagen: ${error?.message || 'error desconocido'}`
   } finally {
     exporting.value = false
+    mapSnapshot.value = ''
+    mapSnapshotMarkers.value = []
   }
 }
 </script>
@@ -361,7 +447,7 @@ async function exportImage() {
       <div class="field route-search-field">
         <label>Desde (origen)</label>
         <div class="input-clear">
-          <input v-model="originQuery" class="inp" placeholder="Escribe código, sitio, municipio…" @focus="originOpen = true" @input="originOpen = true; onQueryInput('origin')" @blur="originOpen = false" />
+          <input v-model="originQuery" class="inp" placeholder="Escribe código, sitio, municipio…" @focus="openSearch('origin')" @input="originOpen = true; onQueryInput('origin'); hideSearchKeyboard($event)" />
           <button v-if="originQuery" type="button" class="input-clear-btn" aria-label="Limpiar origen" @mousedown.prevent @click="clearQuery('origin')">×</button>
         </div>
         <div v-if="originOpen" class="route-search-results">
@@ -376,7 +462,7 @@ async function exportImage() {
       <div class="field route-search-field">
         <label>Hasta (destino)</label>
         <div class="input-clear">
-          <input v-model="destinationQuery" class="inp" placeholder="Escribe código, sitio, municipio…" @focus="destinationOpen = true" @input="destinationOpen = true; onQueryInput('destination')" @blur="destinationOpen = false" />
+          <input v-model="destinationQuery" class="inp" placeholder="Escribe código, sitio, municipio…" @focus="openSearch('destination')" @input="destinationOpen = true; onQueryInput('destination'); hideSearchKeyboard($event)" />
           <button v-if="destinationQuery" type="button" class="input-clear-btn" aria-label="Limpiar destino" @mousedown.prevent @click="clearQuery('destination')">×</button>
         </div>
         <div v-if="destinationOpen" class="route-search-results">
@@ -391,7 +477,7 @@ async function exportImage() {
       <div class="field route-search-field">
         <label>Parada intermedia (opcional)</label>
         <div class="input-clear">
-          <input v-model="stopQuery" class="inp" placeholder="Sitio, código, lugar…" @focus="stopOpen = true" @input="stopOpen = true; onQueryInput('stop')" @blur="stopOpen = false" />
+          <input v-model="stopQuery" class="inp" placeholder="Sitio, código, lugar…" @focus="openSearch('stop')" @input="stopOpen = true; onQueryInput('stop'); hideSearchKeyboard($event)" />
           <button v-if="stopQuery" type="button" class="input-clear-btn" aria-label="Limpiar parada" @mousedown.prevent @click="clearQuery('stop')">×</button>
         </div>
         <div v-if="stopOpen" class="route-search-results">
@@ -410,9 +496,9 @@ async function exportImage() {
       <div class="field">
         <label>Medio de desplazamiento</label>
         <div class="route-modes">
-          <button :class="{ on: mode === 'driving' }" @click="mode = 'driving'">Carro</button>
-          <button :class="{ on: mode === 'biking' }" @click="mode = 'biking'">Bici</button>
-          <button :class="{ on: mode === 'walking' }" @click="mode = 'walking'">A pie</button>
+          <button type="button" :class="{ on: mode === 'driving' }" aria-label="Carro" title="Carro" :aria-pressed="mode === 'driving'" @click="mode = 'driving'"><Icon name="car" :size="19" /></button>
+          <button type="button" :class="{ on: mode === 'biking' }" aria-label="Bicicleta" title="Bicicleta" :aria-pressed="mode === 'biking'" @click="mode = 'biking'"><Icon name="bike" :size="19" /></button>
+          <button type="button" :class="{ on: mode === 'walking' }" aria-label="A pie" title="A pie" :aria-pressed="mode === 'walking'" @click="mode = 'walking'"><Icon name="walk" :size="19" /></button>
         </div>
       </div>
       <div class="route-actions">
@@ -422,6 +508,9 @@ async function exportImage() {
         <button class="btn primary route-export-desktop" :disabled="!routePoints.length || exporting" @click="exportImage">
           <Icon name="down" :size="16" />{{ exporting ? 'Exportando…' : 'Exportar imagen' }}
         </button>
+        <a v-if="googleMapsUrl" class="btn route-action" :href="googleMapsUrl" target="_blank" rel="noopener noreferrer">
+          <Icon name="map" :size="16" />Abrir en Google Maps
+        </a>
       </div>
     </div>
 
@@ -429,26 +518,34 @@ async function exportImage() {
     <div v-if="mapPickHint" class="route-map-hint">{{ mapPickHint === 'origin' ? 'Haz clic en el mapa para seleccionar el origen.' : mapPickHint === 'stop' ? 'Haz clic en el mapa para seleccionar la parada.' : 'Haz clic en el mapa para seleccionar el destino.' }}</div>
 
     <div class="route-map-section">
-      <div ref="mapWrap" class="route-map-wrap">
+      <div ref="mapWrap" class="route-map-wrap" :class="{ exporting }">
+        <div v-if="exporting" class="route-export-heading">
+          <div><small>WOM · OPERACIÓN DE CAMPO</small><h3>Resumen del desplazamiento</h3></div>
+          <span>{{ exportTimestamp }}</span>
+        </div>
         <SiteMap
           ref="mapRef"
-          :sites="validSites"
+          :sites="[]"
+          :snapshot="mapSnapshot"
+          :snapshot-markers="mapSnapshotMarkers"
           :route="routePoints"
           :origin="origin"
           :stop="stop"
           :destination="destination"
+          :mode="mode"
           fit-route
           expanded-layers
           @map-point="onMapPoint"
-        />
-        <div class="route-compass" aria-hidden="true"><span>N</span><i></i></div>
-        <div v-if="routePoints.length" class="route-summary">
-          <div><small>RUTA {{ modeLabel.toUpperCase() }}</small><b>{{ distanceKm.toFixed(1) }} km</b></div>
+        >
+          <div class="route-compass" aria-hidden="true"><span>N</span><i></i></div>
+        </SiteMap>
+        <div v-if="routePoints.length && !exporting" class="route-summary">
+          <div><small>RUTA</small><b class="route-summary-mode"><Icon :name="modeIcon" :size="18" />{{ distanceKm.toFixed(1) }} km</b></div>
           <div><small>TIEMPO ESTIMADO</small><b>{{ formatDuration(durationMinutes) }}</b></div>
-          <div class="route-codes">
-            <span>A · {{ origin.sitio }} · {{ origin.codigo }}</span>
-            <span v-if="stop">P · Parada</span>
-            <span>B · {{ destination.sitio }} · {{ destination.codigo }}</span>
+          <div class="route-codes" aria-label="Puntos de la ruta">
+            <span class="route-code-icon origin" title="Origen" aria-label="Origen"><Icon name="locate" :size="15" /></span>
+            <span v-if="stop" class="route-code-icon stop" title="Parada intermedia" aria-label="Parada intermedia"><Icon name="route" :size="15" /></span>
+            <span class="route-code-icon destination" title="Destino" aria-label="Destino"><Icon name="check" :size="15" /></span>
           </div>
           <div v-if="routeOptions.length > 1" class="route-options">
             <small>ELIGE UNA RUTA</small>
@@ -463,6 +560,16 @@ async function exportImage() {
               <span>{{ (route.distance / 1000).toFixed(1) }} km · {{ formatDuration(route.duration / 60) }}</span>
             </button>
           </div>
+        </div>
+        <div v-if="exporting" class="route-export-footer">
+          <div><small>ORIGEN</small><b>{{ origin.sitio }}</b><span>{{ origin.codigo }} · {{ Number(origin.lat).toFixed(5) }}, {{ Number(origin.lng).toFixed(5) }}</span></div>
+          <div v-if="stop"><small>PARADA</small><b>{{ stop.sitio }}</b><span>{{ stop.codigo }} · {{ Number(stop.lat).toFixed(5) }}, {{ Number(stop.lng).toFixed(5) }}</span></div>
+          <div><small>DESTINO</small><b>{{ destination.sitio }}</b><span>{{ destination.codigo }} · {{ Number(destination.lat).toFixed(5) }}, {{ Number(destination.lng).toFixed(5) }}</span></div>
+          <div class="route-export-stats">
+            <div><small>DISTANCIA RECORRIDA</small><b>{{ distanceKm.toFixed(1) }} km</b></div>
+            <div><small>DURACIÓN ESTIMADA</small><b>{{ formatDuration(durationMinutes) }}</b></div>
+          </div>
+          <div class="route-export-brand">Mapa y ruta · {{ exportTimestamp }}</div>
         </div>
       </div>
       <button class="btn primary route-export-mobile" :disabled="!routePoints.length || exporting" @click="exportImage">

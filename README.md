@@ -7,6 +7,7 @@ Aplicación web progresiva (PWA) para consultar, editar y planificar desplazamie
 - Consulta de sitios por código, nombre, municipio, dirección, NIC y técnico.
 - Ficha detallada con copia de cada campo.
 - Mapa de ubicación y planificación de rutas.
+- Asistente con dictado y lectura en voz alta (según compatibilidad del navegador).
 - Exportación e importación de datos en Excel.
 - Edición protegida mediante inicio de sesión con Google.
 - Guardado remoto seguro con Supabase.
@@ -19,7 +20,7 @@ Aplicación web progresiva (PWA) para consultar, editar y planificar desplazamie
 - Vite
 - Vue Router
 - Supabase Auth y PostgreSQL
-- Leaflet / OpenStreetMap
+- MapLibre GL JS / OpenFreeMap
 - XLSX
 - vite-plugin-pwa / Workbox
 - Netlify
@@ -174,7 +175,15 @@ Usa el botón **Descargar app** del menú lateral o el icono de instalación del
 
 La PWA guarda en caché la aplicación, los datos y los recursos necesarios. Después de abrirla una vez con conexión, puede consultarse sin internet.
 
-Los mapas de OpenStreetMap solo estarán disponibles offline para las zonas visitadas previamente.
+Los mapas vectoriales de OpenFreeMap necesitan conexión y no están disponibles offline de forma predeterminada.
+
+## Mapas y costos
+
+- El mapa integrado usa MapLibre GL JS con estilos vectoriales Liberty, Claro (Positron) y Bright de OpenFreeMap, sin API key. Liberty es el estilo inicial para resaltar calles y localidades. El servicio público está sujeto a sus condiciones y puede cambiar; no se garantiza capacidad o disponibilidad ilimitadas.
+- En **Desplazamiento**, el enlace **Abrir en Google Maps** abre la ruta en el sitio o la aplicación de Google Maps mediante una URL, sin API key ni incrustar mosaicos de Google.
+- **Mi ubicación** requiere HTTPS (localhost también funciona), permiso de ubicación en el navegador y servicios de ubicación/GPS activos en el dispositivo.
+- Integrar mapas o servicios de rutas de Google dentro de la aplicación requiere usar Google Maps Platform, configurar una API key y revisar sus precios, cuotas y términos vigentes. No es lo mismo que abrir Google Maps con un enlace.
+- El dictado depende del soporte de reconocimiento de voz del navegador y de conceder permiso al micrófono. La lectura en voz alta usa la síntesis de voz del dispositivo.
 
 ## Datos
 

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { state, INSP, INSP_CLASS, ALERTS, alerts, uniq, norm } from '../store'
@@ -8,6 +8,7 @@ const keys = ['q', 'depto', 'zona', 'tecnico', 'insp', 'alerta', 'fm']
 const f = reactive(Object.fromEntries(keys.map((k) => [k, route.query[k] || ''])))
 watch(() => route.query, (q) => keys.forEach((k) => (f[k] = q[k] || '')))
 const page = ref(1), size = 25
+let searchBlurTimer
 watch(f, () => (page.value = 1))
 const deptos = computed(() => uniq('departamento')), zonas = computed(() => uniq('zona')), tecnicos = computed(() => uniq('tecnico')), fms = computed(() => uniq('estado_fm'))
 const rows = computed(() => {
@@ -26,13 +27,22 @@ const rows = computed(() => {
 const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / size)))
 const view = computed(() => rows.value.slice((page.value - 1) * size, page.value * size))
 const clear = () => { keys.forEach((k) => (f[k] = '')); router.replace({ query: {} }) }
+function hideSearchKeyboard(event) {
+  if (!window.matchMedia('(pointer: coarse)').matches) return
+  clearTimeout(searchBlurTimer)
+  const input = event.target
+  searchBlurTimer = setTimeout(() => {
+    if (document.activeElement === input) input.blur()
+  }, 1200)
+}
+onBeforeUnmount(() => clearTimeout(searchBlurTimer))
 </script>
 <template>
   <div class="card">
     <div class="row sp wrap"><div><h3>Sitios</h3><p class="sub">{{ rows.length }} de {{ state.sites.length }}</p></div><button class="btn sm" @click="clear">Limpiar filtros</button></div>
     <div class="filters" style="margin-top:16px">
       <div class="input-clear">
-        <input v-model="f.q" class="inp" placeholder="Buscar código, sitio, NIC, dirección…" />
+        <input v-model="f.q" class="inp" placeholder="Buscar código, sitio, NIC, dirección…" @input="hideSearchKeyboard($event)" />
         <button v-if="f.q" type="button" class="input-clear-btn" aria-label="Limpiar búsqueda" @click="f.q = ''">×</button>
       </div>
       <select v-model="f.depto" class="inp"><option value="">Departamento</option><option v-for="d in deptos" :key="d">{{ d }}</option></select>

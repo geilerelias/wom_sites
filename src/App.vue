@@ -9,6 +9,8 @@ const router = useRouter()
 const open = ref(false)
 const q = ref('')
 const searchOpen = ref(false)
+const searchWrap = ref(null)
+let searchBlurTimer
 const installPrompt = ref(null)
 const isStandalone = ref(window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true)
 const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
@@ -39,14 +41,28 @@ const installApp = async () => {
   await installPrompt.value.userChoice
   installPrompt.value = null
 }
+const closeSearchOnOutside = (event) => {
+  if (!searchWrap.value?.contains(event.target)) searchOpen.value = false
+}
 onMounted(() => {
   window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
   window.addEventListener('appinstalled', onAppInstalled)
+  document.addEventListener('pointerdown', closeSearchOnOutside)
 })
 onBeforeUnmount(() => {
+  clearTimeout(searchBlurTimer)
   window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
   window.removeEventListener('appinstalled', onAppInstalled)
+  document.removeEventListener('pointerdown', closeSearchOnOutside)
 })
+const hideSearchKeyboard = (event) => {
+  if (!window.matchMedia('(pointer: coarse)').matches) return
+  clearTimeout(searchBlurTimer)
+  const input = event.target
+  searchBlurTimer = setTimeout(() => {
+    if (document.activeElement === input) input.blur()
+  }, 1200)
+}
 const go = () => {
   router.push({ path: '/sitios', query: q.value ? { q: q.value } : {} })
   searchOpen.value = false
@@ -97,10 +113,10 @@ const logout = async () => {
     <div class="main">
       <header class="top">
         <button class="icon-btn burger" @click="open = !open"><Icon name="menu" /></button>
-        <div class="search-wrap">
+        <div ref="searchWrap" class="search-wrap">
           <div class="search">
             <Icon name="search" :size="18" />
-            <input v-model="q" placeholder="Buscar sitio, código, NIC…" @focus="searchOpen = true" @input="searchOpen = true" @blur="searchOpen = false" @keyup.enter="go" @keyup.esc="searchOpen = false" />
+            <input v-model="q" placeholder="Buscar sitio, código, NIC…" @focus="searchOpen = true" @input="searchOpen = true; hideSearchKeyboard($event)" @keyup.enter="go" @keyup.esc="searchOpen = false" />
             <button v-if="q" type="button" class="search-clear" aria-label="Limpiar búsqueda" @mousedown.prevent @click="q = ''; searchOpen = false">×</button>
           </div>
           <div v-if="searchOpen && q && searchResults.length" class="search-results">

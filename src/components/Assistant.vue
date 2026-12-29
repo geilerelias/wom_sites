@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from './Icon.vue'
 import { norm } from '../store'
 
@@ -9,9 +9,10 @@ const props = defineProps({
 
 const open = ref(false)
 const question = ref('')
-const messages = ref([
-  { role: 'assistant', text: 'Pregúntame por el código, NIC, dirección, municipio, técnico o estado de un sitio.' },
-])
+const listening = ref(false)
+const messages = ref([])
+let recognition
+let voiceTranscript = ''
 
 const canSend = computed(() => question.value.trim().length > 0)
 
@@ -202,13 +203,69 @@ function answerQuestion(query) {
   return answerForSite(site, query)
 }
 
-function send() {
+function speak(text) {
+  if (!('speechSynthesis' in window)) {
+    messages.value.push({ role: 'assistant', text: 'La lectura en voz alta no está disponible en este navegador.', error: true })
+    return
+  }
+  window.speechSynthesis.cancel()
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.lang = 'es-CO'
+  window.speechSynthesis.speak(utterance)
+}
+
+function send(readAnswer = false) {
   const text = question.value.trim()
   if (!text) return
   question.value = ''
   messages.value.push({ role: 'user', text })
-  messages.value.push({ role: 'assistant', text: answerQuestion(text) })
+  const answer = answerQuestion(text)
+  messages.value.push({ role: 'assistant', text: answer })
+  if (readAnswer) speak(answer)
 }
+
+function startVoiceInput() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
+  if (!SpeechRecognition) {
+    messages.value.push({ role: 'assistant', text: 'El dictado por voz no está disponible en este navegador. Prueba con Chrome o Edge.', error: true })
+    return
+  }
+  if (listening.value) {
+    recognition?.stop()
+    return
+  }
+  voiceTranscript = ''
+  recognition = new SpeechRecognition()
+  recognition.lang = 'es-CO'
+  recognition.interimResults = true
+  recognition.onresult = (event) => {
+    voiceTranscript = Array.from(event.results)
+      .map((result) => result[0].transcript)
+      .join(' ')
+    question.value = voiceTranscript
+  }
+  recognition.onerror = (event) => {
+    if (event.error !== 'aborted') {
+      messages.value.push({ role: 'assistant', text: `No se pudo usar el micrófono: ${event.error}. Revisa los permisos del navegador.`, error: true })
+    }
+  }
+  recognition.onend = () => {
+    listening.value = false
+    if (voiceTranscript.trim()) send(true)
+  }
+  try {
+    recognition.start()
+    listening.value = true
+  } catch (error) {
+    messages.value.push({ role: 'assistant', text: `No se pudo iniciar el micrófono: ${error.message}`, error: true })
+  }
+}
+
+onBeforeUnmount(() => {
+  if (recognition) recognition.onend = null
+  recognition?.abort()
+  window.speechSynthesis?.cancel()
+})
 </script>
 
 <template>
@@ -219,12 +276,16 @@ function send() {
         <button type="button" aria-label="Cerrar asistente" @click="open = false">×</button>
       </header>
       <div class="assistant-messages">
-        <div v-for="(message, index) in messages" :key="index" class="assistant-message" :class="[message.role === 'assistant' ? 'bot' : 'user', { error: message.error }]">
-          {{ message.text }}
+        <div v-for="(message, index) in messages" :key="index" class="assistant-message-wrap" :class="message.role">
+          <div class="assistant-message" :class="[message.role === 'assistant' ? 'bot' : 'user', { error: message.error }]">{{ message.text }}</div>
+          <button v-if="message.role === 'assistant' && !message.error" type="button" class="assistant-speak" aria-label="Escuchar respuesta" title="Escuchar respuesta" @click="speak(message.text)">
+            <Icon name="volume" :size="15" />
+          </button>
         </div>
       </div>
-      <form class="assistant-form" @submit.prevent="send">
-        <input v-model="question" maxlength="1000" placeholder="¿Cuál es el NIC de este sitio?" />
+      <form class="assistant-form" @submit.prevent="send()">
+        <input v-model="question" maxlength="1000" placeholder="Pregúntame por código, NIC, dirección, municipio, técnico o estado…" />
+        <button type="button" class="assistant-mic" :class="{ listening }" :aria-label="listening ? 'Detener dictado' : 'Hablar pregunta'" :title="listening ? 'Detener dictado' : 'Hablar pregunta'" @click="startVoiceInput"><Icon name="mic" :size="17" /></button>
         <button type="submit" :disabled="!canSend" aria-label="Enviar pregunta"><Icon name="send" :size="17" /></button>
       </form>
     </section>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import Icon from './Icon.vue'
 import { norm } from '../store'
 
@@ -11,10 +11,18 @@ const open = ref(false)
 const question = ref('')
 const listening = ref(false)
 const messages = ref([])
+const messagesEl = ref(null)
 let recognition
 let voiceTranscript = ''
 
 const canSend = computed(() => question.value.trim().length > 0)
+
+function scrollMessagesToBottom() {
+  nextTick(() => {
+    const element = messagesEl.value
+    if (element) element.scrollTop = element.scrollHeight
+  })
+}
 
 const STOP_WORDS = new Set([
   'a', 'al', 'cual', 'cual es', 'con', 'cual', 'cuál', 'de', 'del', 'dame',
@@ -222,6 +230,7 @@ function send(readAnswer = false) {
   const answer = answerQuestion(text)
   messages.value.push({ role: 'assistant', text: answer })
   if (readAnswer) speak(answer)
+  scrollMessagesToBottom()
 }
 
 function startVoiceInput() {
@@ -275,8 +284,8 @@ onBeforeUnmount(() => {
         <div><b>Asistente de sitios</b><small>Consulta local de información</small></div>
         <button type="button" aria-label="Cerrar asistente" @click="open = false">×</button>
       </header>
-      <div class="assistant-messages">
-        <div v-for="(message, index) in messages" :key="index" class="assistant-message-wrap" :class="message.role">
+      <div ref="messagesEl" class="assistant-messages">
+        <div v-for="(message, index) in messages" :key="index" class="assistant-message-wrap" :class="`role-${message.role}`">
           <div class="assistant-message" :class="[message.role === 'assistant' ? 'bot' : 'user', { error: message.error }]">{{ message.text }}</div>
           <button v-if="message.role === 'assistant' && !message.error" type="button" class="assistant-speak" aria-label="Escuchar respuesta" title="Escuchar respuesta" @click="speak(message.text)">
             <Icon name="volume" :size="15" />
